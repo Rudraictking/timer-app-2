@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Custom Timer Manager</title>
+<link href="https://cdn.jsdelivr.net/npm/tailwindcss@3.3.2/dist/tailwind.min.css" rel="stylesheet">
+<style>
+  body {
+    font-family: 'Inter', sans-serif;
+    background-color: #f0f4f8;
+  }
+  .timer-card {
+    transition: all 0.3s ease;
+  }
+  .timer-card:hover {
+    transform: translateY(-2px);
+  }
+  .preset-btn {
+    transition: all 0.2s ease;
+  }
+  .preset-btn:hover {
+    transform: scale(1.05);
+  }
+  .toast {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    padding: 16px 24px;
+    border-radius: 8px;
+    font-weight: 500;
+    z-index: 1000;
+    animation: slideIn 0.3s ease;
+    color: white;
+  }
+  @keyframes slideIn {
+    from {transform: translateX(400px); opacity: 0;}
+    to {transform: translateX(0); opacity: 1;}
+  }
+</style>
+</head>
+<body class="p-8">
+
+<div class="max-w-4xl mx-auto">
+
+  <h1 class="text-4xl font-bold mb-8 text-gray-800">My Timers</h1>
+
+  <!-- Preset Timers -->
+  <div class="bg-white p-6 rounded-xl shadow mb-8">
+    <h2 class="text-xl font-semibold mb-4">Quick Start Presets</h2>
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-4" id="preset-buttons"></div>
+  </div>
+
+  <!-- Custom Timer Form -->
+  <div class="bg-white p-6 rounded-xl shadow mb-8">
+    <h2 class="text-xl font-semibold mb-4">Create Custom Timer</h2>
+    <form id="timer-form" class="grid gap-4">
+      <input type="text" id="timer-name" placeholder="Timer Name" class="border p-2 rounded w-full" required>
+      <div class="grid grid-cols-3 gap-2">
+        <input type="number" id="timer-duration" placeholder="Duration (min)" class="border p-2 rounded" min="1" value="15" required>
+        <select id="timer-day" class="border p-2 rounded">
+          <option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option>
+          <option>Friday</option><option>Saturday</option><option>Sunday</option>
+        </select>
+        <input type="time" id="timer-time" class="border p-2 rounded" value="09:00" required>
+      </div>
+      <button type="submit" class="bg-blue-500 text-white p-2 rounded hover:bg-blue-600 font-semibold">Add Timer</button>
+    </form>
+  </div>
+
+  <!-- Timers List -->
+  <div id="timers-list" class="grid gap-4"></div>
+</div>
+
+<!-- Alarm Audio -->
+<audio id="alarm-sound" src="https://www.soundjay.com/buttons/sounds/beep-07.mp3" preload="auto"></audio>
+
+<script>
+const PRESET_DURATIONS = [5, 10, 20, 30, 60];
+let timers = [];
+let activeIntervals = new Map();
+const alarm = document.getElementById('alarm-sound');
+
+// Show toast
+function showToast(message, type="success"){
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.textContent = message;
+  toast.style.background = type === "success" ? '#10b981' : '#ef4444';
+  document.body.appendChild(toast);
+  setTimeout(()=>toast.remove(), 3000);
+}
+
+// Format seconds to MM:SS
+function formatTime(seconds){
+  const m = Math.floor(seconds/60).toString().padStart(2,'0');
+  const s = (seconds%60).toString().padStart(2,'0');
+  return `${m}:${s}`;
+}
+
+// Render preset buttons
+function renderPresets(){
+  const container = document.getElementById('preset-buttons');
+  container.innerHTML = '';
+  PRESET_DURATIONS.forEach(min=>{
+    const btn = document.createElement('button');
+    btn.className = 'preset-btn bg-gray-600 text-white p-2 rounded font-semibold';
+    btn.textContent = min + " min";
+    btn.onclick = ()=>createTimer(min + " Min Timer", min);
+    container.appendChild(btn);
+  });
+}
+
+// Create timer
+function createTimer(name, duration, day="Monday", time="09:00"){
+  const timer = {id: Date.now(), name, duration, day, time, remaining: duration*60, active:false};
+  timers.push(timer);
+  renderTimers();
+  showToast("Timer created!");
+}
+
+// Handle custom timer form
+document.getElementById('timer-form').addEventListener('submit', e=>{
+  e.preventDefault();
+  const name = document.getElementById('timer-name').value;
+  const duration = parseInt(document.getElementById('timer-duration').value);
+  const day = document.getElementById('timer-day').value;
+  const time = document.getElementById('timer-time').value;
+  createTimer(name, duration, day, time);
+  e.target.reset();
+});
+
+// Start timer
+function startTimer(id){
+  const t = timers.find(x=>x.id===id);
+  if(!t || t.active) return;
+  t.active = true;
+  const interval = setInterval(()=>{
+    if(t.remaining <= 0){
+      clearInterval(interval);
+      t.active = false;
+      t.remaining = t.duration*60;
+      alarm.play(); // Play alarm
+      showToast(`${t.name} completed!`);
+      renderTimers();
+      return;
+    }
+    t.remaining--;
+    document.getElementById(`display-${id}`).textContent = formatTime(t.remaining);
+  },1000);
+  activeIntervals.set(id, interval);
+  renderTimers();
+}
+
+// Pause timer
+function pauseTimer(id){
+  const t = timers.find(x=>x.id===id);
+  if(!t) return;
+  t.active = false;
+  clearInterval(activeIntervals.get(id));
+  activeIntervals.delete(id);
+  renderTimers();
+}
+
+// Reset timer
+function resetTimer(id){
+  const t = timers.find(x=>x.id===id);
+  if(!t) return;
+  t.active=false;
+  t.remaining = t.duration*60;
+  clearInterval(activeIntervals.get(id));
+  activeIntervals.delete(id);
+  renderTimers();
+}
+
+// Delete timer
+function deleteTimer(id){
+  timers = timers.filter(x=>x.id!==id);
+  clearInterval(activeIntervals.get(id));
+  activeIntervals.delete(id);
+  renderTimers();
+}
+
+// Render all timers
+function renderTimers(){
+  const container = document.getElementById('timers-list');
+  if(timers.length===0){
+    container.innerHTML='<p class="text-gray-500 text-center p-4">No timers yet!</p>';
+    return;
+  }
+  container.innerHTML = '';
+  timers.forEach(t=>{
+    const card = document.createElement('div');
+    card.className = 'timer-card bg-white p-4 rounded-xl shadow';
+    card.innerHTML=`
+      <div class="flex justify-between items-start mb-2">
+        <div>
+          <h3 class="text-lg font-semibold">${t.name}</h3>
+          <p class="text-gray-600 text-sm">${t.day} at ${t.time} • ${t.duration} min</p>
+        </div>
+        <button onclick="deleteTimer(${t.id})" class="text-gray-400 hover:text-gray-600 font-bold text-xl">×</button>
+      </div>
+      <div class="text-center text-2xl font-bold mb-2" id="display-${t.id}">${formatTime(t.remaining)}</div>
+      ${t.active ? `
+      <div class="flex gap-2">
+        <button onclick="pauseTimer(${t.id})" class="flex-1 bg-gray-600 text-white p-2 rounded">Pause</button>
+        <button onclick="resetTimer(${t.id})" class="flex-1 border border-gray-600 text-gray-600 p-2 rounded">Reset</button>
+      </div>
+      ` : `<button onclick="startTimer(${t.id})" class="w-full bg-blue-500 text-white p-2 rounded">Start Timer</button>`}
+    `;
+    container.appendChild(card);
+  });
+}
+
+// Initial render
+renderPresets();
+renderTimers();
+</script>
+</body>
+</html>
+
